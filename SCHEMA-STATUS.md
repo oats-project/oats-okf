@@ -57,7 +57,8 @@ remote with the shipped helper and a fake `gh`, the refusals, the recovery
 form).
 The vendored `schemas/capability-manifest.schema.json` is oats v0.27.1's
 `docs/capability-manifest.schema.json` plus the `hooks.upgrade` property from
-OATS v0.68.1 (13f8f133), byte for byte; `test/okf5-manifests.test.mjs` pins
+OATS v0.68.1 (13f8f133) and the `requiresRepository` property of a later
+framework, byte for byte; `test/okf5-manifests.test.mjs` pins
 its hash. `test/okf5-upgrade-hook.test.mjs` runs the upgrade hook on homes
 made by released v5.8.0, v5.3.0, v5.1.0 and v4.2.2 code, under a preload that refuses
 every write and child process.

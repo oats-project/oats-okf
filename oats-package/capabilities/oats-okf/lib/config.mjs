@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { refuseLegacySettings, refuseKnowledgeKeys, withoutDefaults, parseOrigins } from './legacy-settings.mjs';
 import { SUBJECT_REF } from './okf-reindex.mjs';
+import { organizationBindings, organizationDeclaration, soulRepository } from './organization.mjs';
 import { fs, join, resolve, dirname, fail, readJSON, safePath, relPath, identifier, overlaps, hash, embedsCredential } from './io.mjs';
 const obj = v => v && typeof v === 'object' && !Array.isArray(v);
 function keys(value, allowed, label, code='E_CONFIG') {
@@ -121,12 +122,15 @@ export function validateBindings(doc, file, { sourceHome, sourceWork } = {}) {
   return { version:1, stateDir, bases };
 }
 export function loadBindings(file = settings()['bindings-file'], opts = {}) {
+  // An organization's soul, with no bindings file: its knowledge is in the soul's own repository (organization.mjs).
+  if(file === undefined && soulRepository()) return requireTokenBases(organizationBindings());
   if(typeof file !== 'string' || !isAbsolute(file)) fail('E_CONFIG','set one absolute bindings-file; explicit provisioning/migration is required');
   safePath(file); return requireTokenBases({ file, ...validateBindings(readJSON(file),file,opts) });
 }
 export function declaration(soul) {
   if(fs.existsSync(join(soul,'.okf-cutover.json'))) failFix('E_MIGRATION','incomplete explicit migration cutover','rerun its recorded migrate --cutover command');
   if(fs.existsSync(join(soul,'knowledge'))) fail('E_MIGRATION','legacy soul/knowledge exists: use oats okf migrate --soul <soul> to preserve and stage it, then explicit cutover; no automatic loss');
+  if(!fs.existsSync(join(soul,'okf.json')) && settings()['bindings-file']===undefined && soulRepository()) return organizationDeclaration({...process.env,OATS_SOUL:soul});
   if(!fs.existsSync(join(soul,'okf.json'))) fail('E_CONFIG',`soul has no okf.json: this soul reads/owns no knowledge yet. Provision it explicitly (oats okf init --soul <soul>, or oats okf migrate --soul <soul> for a legacy soul), or deactivate oats.okf for this soul; nothing was created`);
   return validateDeclaration(readJSON(join(soul,'okf.json')));
 }

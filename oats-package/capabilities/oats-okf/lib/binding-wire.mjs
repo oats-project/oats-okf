@@ -13,6 +13,7 @@ import {
 } from './portable-binding.mjs';
 import { declaration as soulDeclaration, loadBindings, validateBindings, validateDeclaration, declarationFile, resolveNodes, resolveSubjects } from './config.mjs';
 import { gitEnv, validateBase } from './stores.mjs';
+import { soulRepository, startCommit } from './organization.mjs';
 import { acceptedCommit, cacheDir, usableCache, verdict } from './consult.mjs';
 import { legacySettings, withoutDefaults, REMOVED_TEMPLATE } from './legacy-settings.mjs';
 
@@ -269,6 +270,16 @@ function readinessRuntime(settings,env=process.env) {
       return {problem:problem('needs-configuration','bindings:invalid')};
     }
   }
+  // An organization's soul needs no setting (organization.mjs).
+  try {
+    if(soulRepository(env)) {
+      const bindings=loadBindings();
+      return {runtime:{descriptorFile:bindings.file,made:bindings,declaration:soulDeclaration(env.OATS_SOUL)}};
+    }
+  } catch(error) {
+    if(error?.unread) return {problem:templatedProblem('provider-unavailable','base-unreachable:cold',{alias:'knowledge',repository:displayRepo(env.OATS_SOUL_REPOSITORY),acceptedBranch:'default branch',reason:firstLine(error.message)})};
+    return {problem:problem('needs-configuration','bindings:invalid')};
+  }
   return {problem:problem('needs-configuration','settings:missing')};
 }
 const shortOid=oid=>String(oid||'').slice(0,12);
@@ -323,11 +334,11 @@ async function checkPhase(req) {
   if(!obj(req.input.context) || !obj(req.input.action)) wireError('invalid-binding');
   const action=req.input.action,name=providerActionName(action);
   const prepared=readinessRuntime(req.settings);
-  if(prepared.problem) return {status:'needs-configuration',problems:[prepared.problem]};
+  if(prepared.problem) return {status:statusOf([prepared.problem]),problems:[prepared.problem]};
   const runtime=prepared.runtime;
   if(name && (unsupportedCapturedCommands.has(name) || name==='run-source' || name==='harvest')) return {status:'needs-configuration',problems:[problem('provider-not-qualified','action:not-admitted')]};
   if(action.kind==='hook' && action.name==='soul-scaffold') return {status:'ready',problems:[]};
-  let bindings;try{bindings=validateBindings(runtime.bindings,runtime.descriptorFile);}catch{return {status:'needs-configuration',problems:[problem('needs-configuration','bindings:invalid')]};}
+  let bindings;try{bindings=runtime.made ?? validateBindings(runtime.bindings,runtime.descriptorFile);}catch{return {status:'needs-configuration',problems:[problem('needs-configuration','bindings:invalid')]};}
   const accepted={},problems=[],warnings=[],unresolved=[];
   const gitBases=Object.entries(bindings.bases).filter(([,base])=>base.kind==='git');
   if(gitBases.length>64) return {status:'unavailable',problems:[problem('provider-not-qualified','bases:too-many')]};
@@ -346,7 +357,7 @@ async function checkPhase(req) {
       continue;
     }
     const commit=acceptedCommit(cache,base);
-    const ctx={alias,base,bindings,kind:'git',cache,commit,receipt:{base:alias,id:base.id,kind:'git',commit,fetchedAt:state.fetchedAt,stale:!!state.error,...(state.error?{reason:state.error}:{})}};
+    const ctx={alias,base,bindings,kind:'git',cache,commit:base.start?startCommit(cache,commit,base):commit,receipt:{base:alias,id:base.id,kind:'git',commit,fetchedAt:state.fetchedAt,stale:!!state.error,...(state.error?{reason:state.error}:{})}};
     try {
       const v=verdict(ctx,{fetchMissing:false,saveResult:false});
       if(v.ok) accepted[alias]={nodes:v.nodes,subjects:v.subjects};

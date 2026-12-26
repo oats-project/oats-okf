@@ -64,6 +64,10 @@
       "pattern": "^[a-z0-9][a-z0-9._-]*$",
       "description": "Workspace discovery: the team label for this capability; else the repository's default from oats-membership.yaml."
     },
+    "requiresRepository": {
+      "const": true,
+      "description": "The capability keeps its files in the repository of the soul that has it. In an organisation (aweb-org.yaml), a default that declares it is left out for a soul that has none, with the warning default-without-repository. A soul that names it keeps it, and the capability says itself what it lacks."
+    },
     "layer": {
       "enum": [
         "knowledge",

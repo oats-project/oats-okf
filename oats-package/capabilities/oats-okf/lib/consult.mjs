@@ -10,6 +10,7 @@ import { noGit, gitTimeoutMs, consultMaxAgeMs, splitRef, resolveNodes, resolveSu
 import { git, gitEnv, ghChildEnv, validateBase, readerWarnings, invalidWarning, baseLock, journalPath, preflightLocalRepository, requireNotShallow, verifyRemote, unavailable } from './stores.mjs';
 import { layoutOf, parseFrontmatter, parseView, plainText, parseSubjectsIndex, counts as viewCounts, subjectFile, viewFile, subjectOfPath, SUBJECT_REF, KINDS } from './okf-reindex.mjs';
 import { verdictLanes } from './verdicts.mjs';
+import { startCommit } from './organization.mjs';
 
 const HIT_LIMIT = 50, SNIPPET = 200, FRONTMATTER_BYTES = 8 * 1024, TEXT_BYTES = 64 * 1024 * 1024;
 const WALK_FILES = 20000, WALK_BYTES = 256 * 1024 * 1024, DIRECTORY_WAIT_MS = 30000, LOCAL_GIT_MS = 30000;
@@ -99,7 +100,8 @@ function gitContext(bindings, alias, base, cache, state, { offline = false } = {
   if (!commit) unavailable(base, alias, 'fetch', new Error('cached accepted branch is missing'));
   const receipt = { base: alias, id: base.id, kind: 'git', commit, fetchedAt: state.fetchedAt, stale: !!state.error };
   if (state.error) receipt.reason = state.error;
-  return { alias, base, bindings, kind: 'git', cache, commit, receipt };
+  // An organization's base may not be there yet: the reader reads the commit that adds it, the receipt names the accepted one.
+  return { alias, base, bindings, kind: 'git', cache, commit: base.start ? startCommit(cache, commit, base) : commit, receipt };
 }
 /** Why a failed fetch still serves the cached commit, or null when it must
  *  not. An unusable github-token-file (6.2) is such a failure like any other
@@ -489,7 +491,7 @@ export function bases(source, flags) {
   for (const [alias, base] of Object.entries(source.bindings.bases)) withBase(source.bindings, alias, { fresh: !!flags.fresh }, ctx => {
     const v = verdict(ctx), mine = relation => source.decl[relation].filter(ref => splitRef(ref)[0] === alias).map(ref => splitRef(ref)[1]);
     const warnings = v.ok ? readerWarnings(v, short(ctx.receipt)) : [];
-    rows.push({ alias, id: base.id, kind: base.kind, ...(base.kind === 'git' ? { repository: displayRepo(base.repository), acceptedBranch: base.acceptedBranch, root: base.root, commit: ctx.commit, protection: protection(base) } : { path: base.path, digest: ctx.receipt.digest }),
+    rows.push({ alias, id: base.id, kind: base.kind, ...(base.kind === 'git' ? { repository: displayRepo(base.repository), acceptedBranch: base.acceptedBranch, root: base.root, commit: ctx.receipt.commit, protection: protection(base) } : { path: base.path, digest: ctx.receipt.digest }),
       fetchedAt: ctx.receipt.fetchedAt, stale: ctx.receipt.stale, ...(ctx.receipt.reason ? { reason: ctx.receipt.reason } : {}),
       validated: v.ok ? { ok: true } : { ok: false, error: v.error }, nodes: v.ok ? Object.keys(v.nodes) : null, layout: v.ok ? (v.subjects ? 'subjects' : 'plain') : null, ...(v.ok && v.subjects ? { subjects: v.subjects.length } : {}), ...(warnings.length ? { warnings } : {}), owns: mine('owns'), reads: mine('reads'), receipt: ctx.receipt });
     receipts.push(ctx.receipt);

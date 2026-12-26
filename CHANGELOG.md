@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+Requires OATS >=0.69.2, unchanged. **What a deployment must change:** nothing.
+Without `OATS_SOUL_REPOSITORY`, or with a `bindings-file`, every answer is what
+it was.
+
+### Added
+
+- **Knowledge in an organization, with nothing to set.** Where the framework
+  names a soul's repository in `OATS_SOUL_REPOSITORY`, and there is no
+  `bindings-file`, the soul's knowledge is the folder `knowledge` on that
+  repository's default branch, in the subject layout. A soul without an
+  `okf.json` has the subject `workstream/<soul name>`. The base and the
+  subject read as empty until the soul's first proposal adds them. See
+  [In an organization: nothing to set](README.md#in-an-organization-nothing-to-set).
+- The manifest declares `requiresRepository: true`: an organization leaves this
+  capability out, with a warning, for a soul that has no repository.
+
 ## 6.3.0 — 2026-11-20
 
 Requires OATS >=0.69.2, unchanged. Lighter knowledge proposals (oats-project/oats-okf#164, decided by both

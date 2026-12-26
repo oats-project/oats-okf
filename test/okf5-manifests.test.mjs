@@ -47,9 +47,9 @@ test('oats.okf declares exactly bindings-file, state-dir, git-timeout, consult-m
   assert.equal(cap('oats-okf').commands.propose,'bin/oats-okf.mjs propose');
 });
 
-test('the vendored manifest schema is oats v0.27.1 plus the OATS v0.68.1 upgrade hook, byte for byte',()=>{
+test('the vendored manifest schema is oats v0.27.1 plus the OATS v0.68.1 upgrade hook and requiresRepository, byte for byte',()=>{
   const sha=createHash('sha256').update(fs.readFileSync(join(ROOT,'schemas/capability-manifest.schema.json'))).digest('hex');
-  assert.equal(sha,'ada5b3bbb61e6543338f278251902dfcd87fdf2931f9895c15046f7f6df636b9');
+  assert.equal(sha,'7dbdf722cd316e982ec661ff21ac2d68dba2dc519194553b47d522fa76b992fe');
 });
 
 test('oats.okf hooks are exactly soul-scaffold, a required spawn with no inputs and a non-required upgrade',()=>{
