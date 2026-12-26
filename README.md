@@ -64,7 +64,7 @@ settings:
 
 | Setting | Meaning |
 |---|---|
-| `bindings-file` | Absolute path of the bindings document (below). Required for everything except help and the soul-scaffold hook. |
+| `bindings-file` | Absolute path of the bindings document (below). Required for everything except help and the soul-scaffold hook, and not needed [in an organization](#in-an-organization-nothing-to-set). |
 | `state-dir` | Normalized absolute durable state directory recorded in a portable binding; required by the binding wire's normalize phase, never derived from an instance home. |
 | `git-timeout` | Seconds for each Git operation that talks to a remote (clone, fetch, push, ls-remote); default 600. Local object reads keep a short fixed limit. |
 | `consult-max-age` | Seconds a Git base's cached accepted commit may age before a consult read refetches; default 300, 0 refetches on every read. |
@@ -226,6 +226,30 @@ settings.oats.okf.harvest from host (oats-local.yaml#/settings/oats.okf) was rem
 
 The binding check (readiness) answers the same sentence as a
 `needs-configuration` problem.
+
+### In an organization: nothing to set
+
+In an organization's directory the framework names the repository that keeps a
+soul's files, in the environment variable `OATS_SOUL_REPOSITORY`. It sets the
+variable for every hook and command it runs, and leaves it empty everywhere
+else. When it names a repository and there is no `bindings-file`, the soul's
+knowledge is there, and there is nothing to configure:
+
+- One Git base, alias and id `knowledge`: the folder `knowledge` on the
+  repository's default branch, in the [subject layout](#the-subject-layout-bridged-bases).
+- A soul without an `okf.json` reads, and proposes about, the subject
+  `workstream/<soul name>`. A soul with one keeps its own declaration.
+- What is not there yet, the base or the soul's subject, reads as empty. The
+  soul's first proposal adds it, in the same commit as the first lesson.
+  Reading never writes to the repository.
+- The host's cache is in the organization's directory, under `.oats-okf/`,
+  which Git ignores.
+- Proposing needs `gh`, signed in to GitHub. A start without it goes on, with a
+  warning that gives the command. Knowledge in a repository that is not on
+  GitHub is read as any other, and cannot be proposed.
+
+A `bindings-file` wins over the variable. A value that is not a repository's
+address is refused by the variable's name, and is not repeated.
 
 ### The bindings document
 
@@ -1712,6 +1736,11 @@ package's CLI:
   comment, idempotence, the refused shapes and files, a nested `oats.okf`, the deployment scope, soul-origin keys);
 - `okf5-provenance`: the version 1, 2 and 3 parser (fence names, unknown
   keys, the proposer), `review-context` and the removed `notify-harvester`;
+- `okf64-organization`: a soul whose repository the framework names
+  (`OATS_SOUL_REPOSITORY`), with nothing set: start, reading, readiness and
+  `setup --check` on a repository without knowledge, the first proposal that
+  adds the base, what stands in the way of proposing, refused values, and
+  every answer unchanged without the variable or with a `bindings-file`;
 - `okf6-propose`: `oats okf propose` on a local Git remote with the shipped
   helper and a fake `gh`: `--plan` (the clone, the skeleton, the write
   surface, open proposals; `E_SOURCE`, `E_OPTED_OUT`, `E_PROPOSAL_EXISTS`,

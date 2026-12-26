@@ -56,7 +56,8 @@ export function setupCheck({ soul = process.env.OATS_SOUL, home = process.cwd() 
   const bindings = guard('bindings', `write the bindings file and point settings.oats.okf.bindings-file at it (${README})`, () => loadBindings());
   if (!bindings) return done(mode);
   add('bindings', 'ok', `${Object.keys(bindings.bases).length} base(s) bound: ${Object.keys(bindings.bases).join(', ')}`);
-  if (s['state-dir'] === undefined) add('state-dir', 'warning', 'settings.oats.okf.state-dir is not set (the bindings file\'s stateDir is used); a portable binding requires it', 'set state-dir to an absolute directory on durable storage');
+  const made = Object.values(bindings.bases).some(b => b.start); // an organization's soul: nothing to set (organization.mjs)
+  if (s['state-dir'] === undefined && !made) add('state-dir', 'warning', 'settings.oats.okf.state-dir is not set (the bindings file\'s stateDir is used); a portable binding requires it', 'set state-dir to an absolute directory on durable storage');
   try { fs.accessSync(bindings.stateDir, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK); add('state', 'ok', 'the state directory exists and is writable'); }
   catch { add('state', 'problem', 'the state directory (the bindings file\'s stateDir) is missing or not writable by this user', 'create it on durable storage, owned by the user the agents run as'); }
 
@@ -93,6 +94,7 @@ export function setupCheck({ soul = process.env.OATS_SOUL, home = process.cwd() 
   // 4. The credential and what GitHub enforces, per Git base.
   if (!gitBases.length) add('credential', 'ok', 'no Git base is bound: nothing is proposed by pull request');
   if (gh) for (const [alias, base] of gitBases) {
+    if (!base.pr) { add(`credential:${alias}`, 'warning', 'the soul\'s repository is not on GitHub: its knowledge is read there, and none can be proposed'); continue; }
     const repo = base.pr.repository;
     // The one publish predicate, the same one propose --apply runs before its
     // push: in file mode it judges the file's token, otherwise gh's login.

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnWarnings } from '../lib/organization.mjs';
 import { resolve, fail, unlock, redactUrls } from '../lib/io.mjs';
 import { loadBindings } from '../lib/config.mjs';
 import { service, ensureInstanceKnowledge, consultSource, checkSeat } from '../lib/sources.mjs';
@@ -133,16 +134,26 @@ else {
     } else if(event==='spawn') {
       if(service(home)) result={brief:'Service agent: follow your own task; no working-memory upkeep.'};
       else {
-        const seat=checkSeat(home),{decl,bindings,accepted,warnings}=seat;ensureInstanceKnowledge(home);writeHarvestPolicy(home);
-        const nodes=(list)=>list.join(', ') || 'none';
-        // okf 6.0: a version-2 soul gets one line per declared subject (at most eight).
-        const start=decl.version===2
-          ?`\`oats okf index\` for your subjects:\n${subjectBriefLines(bindings,decl,accepted).map(l=>`- ${l}`).join('\n')}\nthen \`oats okf subject KIND/SLUG\`, \`oats okf claims --about KIND/SLUG\``
-          :`\`oats okf index\` (owns: ${nodes(decl.owns)}; reads: ${nodes(decl.reads.filter(r=>!decl.owns.includes(r)))})`;
-        // okf 6.0/6.0.2: the readers' warnings (W_INDEX_STALE, W_ID_MISSING) end the brief.
-        const {tolerated=[]}=seat;
-        result={brief:`Your soul knowledge is read remotely at its accepted state; there is no local copy. Start every task with your instance knowledge (STATE.md, log.md, notes/), then ${start} and \`oats okf cat --base ALIAS PATH\` for the concepts the task needs; \`oats okf search\` before re-deriving a decision. Load okf-consultation and okf-instance-knowledge. Never edit accepted knowledge.${tolerated.length?`\n${tolerated.join('\n')}`:''}`,
-          ...(warnings.length?{warning:`oats-okf: ${warnings.join('; ')}`}:{})};
+        let seat=null;
+        try {seat=checkSeat(home);}
+        catch(e) {
+          if(!e.unread) throw e;
+          ensureInstanceKnowledge(home);writeHarvestPolicy(home);
+          result={brief:'Your soul knowledge could not be read at this start. Keep your instance knowledge (STATE.md, log.md, notes/), load okf-consultation and okf-instance-knowledge, and run `oats okf index` later.',warning:`oats-okf: ${redactUrls(e.message)}`};
+        }
+        if(seat) {
+          const {decl,bindings,accepted}=seat;ensureInstanceKnowledge(home);writeHarvestPolicy(home);
+          const warnings=[...seat.warnings,...spawnWarnings(bindings)];
+          const nodes=(list)=>list.join(', ') || 'none';
+          // okf 6.0: a version-2 soul gets one line per declared subject (at most eight).
+          const start=decl.version===2
+            ?`\`oats okf index\` for your subjects:\n${subjectBriefLines(bindings,decl,accepted).map(l=>`- ${l}`).join('\n')}\nthen \`oats okf subject KIND/SLUG\`, \`oats okf claims --about KIND/SLUG\``
+            :`\`oats okf index\` (owns: ${nodes(decl.owns)}; reads: ${nodes(decl.reads.filter(r=>!decl.owns.includes(r)))})`;
+          // okf 6.0/6.0.2: the readers' warnings (W_INDEX_STALE, W_ID_MISSING) end the brief.
+          const {tolerated=[]}=seat;
+          result={brief:`Your soul knowledge is read remotely at its accepted state; there is no local copy. Start every task with your instance knowledge (STATE.md, log.md, notes/), then ${start} and \`oats okf cat --base ALIAS PATH\` for the concepts the task needs; \`oats okf search\` before re-deriving a decision. Load okf-consultation and okf-instance-knowledge. Never edit accepted knowledge.${tolerated.length?`\n${tolerated.join('\n')}`:''}`,
+            ...(warnings.length?{warning:`oats-okf: ${warnings.join('; ')}`}:{})};
+        }
       }
     } else if(event==='inspect') result=inspect(consultSource(home));
     else if(cleanup) {

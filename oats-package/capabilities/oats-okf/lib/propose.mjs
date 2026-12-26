@@ -17,6 +17,7 @@
 // The source record is consistency, not authorship: any caller that can run
 // the command can name a home. What bounds a proposal is the soul's owned
 // nodes, OKF validation, the content screen and the maintainer's review.
+import { startCommit } from './organization.mjs';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -225,6 +226,7 @@ function ownedBases(source) {
     const git = [], skipped = [];
     for (const [alias, base] of Object.entries(source.bindings.bases)) {
       if (base.kind !== 'git') skipped.push({ alias, reason: `directory base ${alias} is unsupported for proposals: convert it to a Git base or edit it in a reviewed change` });
+      else if (!base.pr) skipped.push({ alias, reason: 'the soul\'s repository is not on GitHub, and a proposal is a GitHub pull request: keep the lesson in notes/ and tell your person' });
       else git.push({ alias, base, nodes: [] });
     }
     if (!git.length) fail('E_UNSUPPORTED', skipped.map(s => s.reason).join('; ') || 'no Git base is bound');
@@ -296,8 +298,8 @@ function readPlan(dir) {
   // commit a full object id (never an option or a revision expression).
   const seen = new Set();
   for (const b of plan.bases) {
-    if (!object(b) || Object.keys(b).some(k => !['alias', 'accepted'].includes(k)) || typeof b.alias !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(b.alias)
-      || seen.has(b.alias) || typeof b.accepted !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(b.accepted)) bad();
+    if (!object(b) || Object.keys(b).some(k => !['alias', 'accepted', 'start'].includes(k)) || typeof b.alias !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(b.alias)
+      || seen.has(b.alias) || [b.accepted, b.start ?? b.accepted].some(c => typeof c !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(c))) bad();
     seen.add(b.alias);
   }
   return plan;
@@ -827,12 +829,14 @@ function prepare(source, dir, plan) {
     if (!owned) fail('E_SOURCE', `the plan's base ${entry.alias} is no longer an owned Git base; plan a new proposal`);
     const clone = join(dir, 'work', entry.alias);
     ownClone(dir, clone, entry.alias);
-    const accepted = entry.accepted;
-    if (git(clone, ['cat-file', '-t', accepted]) !== 'commit') fail('E_PROPOSAL_FORMAT', `plan.json's accepted commit for ${entry.alias} is not a commit in its clone; plan a new proposal`);
+    if (git(clone, ['cat-file', '-t', entry.accepted]) !== 'commit') fail('E_PROPOSAL_FORMAT', `plan.json's accepted commit for ${entry.alias} is not a commit in its clone; plan a new proposal`);
+    // What the checks compare with (plan): never plan.json's word, which is in the instance's home.
+    const accepted = owned.base.start ? startCommit(clone, entry.accepted, owned.base, { again: true }) : entry.accepted;
+    if ((entry.start ?? entry.accepted) !== accepted) fail('E_PROPOSAL_FORMAT', `plan.json's start for ${entry.alias} is not the one its accepted commit gives; plan a new proposal`);
     const scope = surface(clone, accepted, owned, source.decl, source.bindings);
     if (source.decl.version === 2 && !scope.subjects) fail('E_CONFIG', `base ${owned.alias} has no subject layout; declare owns/reads (version 1) or bridge the base (release note §7.2)`);
     let treeId = workingTree(clone, accepted), list = changes(clone, accepted, treeId);
-    if (!list.length) { results.push({ alias: entry.alias, clone, accepted, tree: treeId, changed: [] }); continue; }
+    if (!list.length) { results.push({ alias: entry.alias, clone, accepted: entry.accepted, tree: treeId, changed: [] }); continue; }
     checkFiles(owned, list);
     const rel = l => l.map(c => ({ path: baseRel(owned.base, c.path), status: c.status }));
     // 6.3: one W_SUBJECT per claim preparation left as written (it was E_SUBJECT).
@@ -895,7 +899,7 @@ function prepare(source, dir, plan) {
     // before it stages the checked tree (which, prepared on stored bytes, may
     // differ from it under a clean filter).
     const staged = scope.subjects ? workingTree(clone, accepted) : treeId;
-    checked.push({ entry, owned, clone, accepted, treeId, list, staged });
+    checked.push({ entry, owned, clone, accepted: entry.accepted, treeId, list: accepted === entry.accepted ? list : changes(clone, entry.accepted, treeId), staged });
   }
   concepts.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   const proposal = { ...finishProposal(raw, concepts), bytes: raw.bytes }, message = commitText(source, proposal, attributed.rows), sorted = sortRows(rows);
@@ -959,13 +963,17 @@ export function plan(source, given) {
       try { gitRemote(dirname(clone), ['clone', '--quiet', '--no-tags', '--no-hardlinks', '--single-branch', '--branch', owned.base.acceptedBranch, '--', owned.base.repository, clone]); }
       catch (e) { unavailable(owned.base, owned.alias, 'clone', e, { detail: false }); }
       const accepted = git(clone, ['rev-parse', '--verify', `refs/remotes/origin/${owned.base.acceptedBranch}^{commit}`]);
-      const scope = surface(clone, accepted, owned, source.decl, source.bindings);
+      // An organization's base may not be there yet: the clone starts from the commit that adds it, and the checks
+      // compare with that one. What is shown, screened and published is on the accepted commit.
+      const start = owned.base.start ? startCommit(clone, accepted, owned.base) : accepted;
+      if (start !== accepted) git(clone, ['reset', '--quiet', '--hard', start]);
+      const scope = surface(clone, start, owned, source.decl, source.bindings);
       if (source.decl.version === 2 && !scope.subjects) { fs.rmSync(clone, { recursive: true, force: true }); noLayout.push(owned.alias); continue; }
-      rows.push({ alias: owned.alias, accepted, root: owned.base.root, nodes: scope.nodes, ...(scope.subjects ? { layout: 'subjects' } : {}), surface: scope.shown, duplicates: duplicates(owned.base) });
+      rows.push({ alias: owned.alias, accepted, ...(start !== accepted ? { start } : {}), root: owned.base.root, nodes: scope.nodes, ...(scope.subjects ? { layout: 'subjects' } : {}), surface: scope.shown, duplicates: duplicates(owned.base) });
     }
     if (!rows.length) fail('E_CONFIG', `${noLayout.length > 1 ? `bases ${noLayout.join(', ')} have` : `base ${noLayout[0]} has`} no subject layout; declare owns/reads (version 1) or bridge the base (release note §7.2)`);
     atomic(join(staging, 'proposal.md'), SKELETON);
-    atomic(join(staging, 'plan.json'), JSON.stringify({ version: 1, slug, form: source.form, bases: rows.map(({ alias, accepted }) => ({ alias, accepted })) }, null, 2) + '\n');
+    atomic(join(staging, 'plan.json'), JSON.stringify({ version: 1, slug, form: source.form, bases: rows.map(({ alias, accepted, start }) => ({ alias, accepted, ...(start ? { start } : {}) })) }, null, 2) + '\n');
     fs.renameSync(staging, dir);
     return { proposal: dir, slug, form: source.form, source: { instance: source.record.instance, soul: source.soul, owner: source.decl.owner }, ...(source.legacyKeysIgnored.length ? { legacyKeysIgnored: source.legacyKeysIgnored } : {}),
       bases: rows.map(r => ({ ...r, clone: join(dir, 'work', r.alias) })), skipped,
